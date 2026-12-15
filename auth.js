@@ -1,0 +1,49 @@
+import { betterAuth } from "better-auth";
+import { mongodbAdapter } from "@better-auth/mongo-adapter";
+import { getDb } from "./db.js";
+
+// Better Auth mounted on the existing Express server (see index.js via toNodeHandler).
+// Same MongoDB singleton/DB as the app APIs: no second client, no Next.js handler.
+const db = await getDb();
+
+export function normalizeRole(r) {
+  if (r === "admin") return "admin";
+  if (r === "vendor") return "vendor";
+  return "user"; // "user" | legacy "customer" | missing | anything else
+}
+function sanitizeRole(r) { return (r === "vendor") ? "vendor" : "user"; } // admin never from client
+
+const socialProviders = {};
+if (process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET)
+  socialProviders.google = { clientId: process.env.GOOGLE_CLIENT_ID, clientSecret: process.env.GOOGLE_CLIENT_SECRET };
+if (process.env.GITHUB_CLIENT_ID && process.env.GITHUB_CLIENT_SECRET)
+  socialProviders.github = { clientId: process.env.GITHUB_CLIENT_ID, clientSecret: process.env.GITHUB_CLIENT_SECRET };
+
+export const auth = betterAuth({
+  database: mongodbAdapter(db),
+  secret: process.env.BETTER_AUTH_SECRET,
+  baseURL: process.env.BETTER_AUTH_URL || "http://localhost:5000",
+  trustedOrigins: [process.env.CLIENT_URL || "http://localhost:3000"],
+  emailAndPassword: { enabled: true },
+  socialProviders,
+  user: {
+    additionalFields: {
+      role: { type: ["user", "vendor", "admin"], required: false, defaultValue: "user", input: true },
+      premium: { type: "boolean", required: false, defaultValue: false, input: false },
+    },
+  },
+  databaseHooks: {
+    user: {
+      create: {
+        before: async (user) => {
+          // Never trust client-sent role/premium. Admin is promoted manually in MongoDB only.
+          user.role = sanitizeRole(user.role);
+          user.premium = false;
+        },
+      },
+      update: {
+        before: async (data) => { delete data.role; delete data.premium; },
+      },
+    },
+  },
+});
