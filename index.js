@@ -85,12 +85,15 @@ async function initializeDatabase() {
   await dbPromise;
 }
 
+// Vercel serverless handler
 const handler = async (req, res) => {
   try {
     await initializeDatabase();
+
     return app(req, res);
   } catch (error) {
     console.error("Database initialization failed:", error);
+
     return res.status(500).json({
       success: false,
       message: "Database connection failed",
@@ -104,19 +107,18 @@ export default handler;
 if (process.env.NODE_ENV !== "production") {
   const PORT = process.env.PORT || 5000;
 
-  handler(
-    {
-      ...{},
-    },
-    {}
-  ).catch(() => {});
-
-  app.listen(PORT, async () => {
+  async function startServer() {
     try {
       await initializeDatabase();
-      console.log(`PizzaHub API running on port ${PORT}`);
+
+      app.listen(PORT, () => {
+        console.log(`PizzaHub API running on port ${PORT}`);
+      });
     } catch (error) {
-      console.error("Failed to connect database:", error);
+      console.error("Failed to start server:", error);
+      process.exit(1);
     }
-  });
+  }
+
+  startServer();
 }
