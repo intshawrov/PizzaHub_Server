@@ -19,7 +19,14 @@ if (process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET)
 if (process.env.GITHUB_CLIENT_ID && process.env.GITHUB_CLIENT_SECRET)
   socialProviders.github = { clientId: process.env.GITHUB_CLIENT_ID, clientSecret: process.env.GITHUB_CLIENT_SECRET };
 
-const authBaseURL = (process.env.BETTER_AUTH_URL || "http://localhost:5000").replace(/\/+$/, "");
+// NOTE: BETTER_AUTH_URL may be unset on Vercel (observed live: session cookie
+// came back without Secure), so in production fall back to the public API URL
+// instead of localhost — otherwise baseURL/cookie flags are wrong in prod.
+const isProduction = process.env.NODE_ENV === "production";
+const authBaseURL = (
+  process.env.BETTER_AUTH_URL ||
+  (isProduction ? "https://pizzahubserver-two.vercel.app" : "http://localhost:5000")
+).replace(/\/+$/, "");
 // Frontend (pizza-hub-steel.vercel.app) and API (pizzahubserver-two.vercel.app) are
 // different sites (*.vercel.app is a public suffix), so Better Auth's default
 // SameSite=Lax session cookie is withheld on cross-site fetch requests — login
