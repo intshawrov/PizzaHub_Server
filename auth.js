@@ -19,10 +19,21 @@ if (process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET)
 if (process.env.GITHUB_CLIENT_ID && process.env.GITHUB_CLIENT_SECRET)
   socialProviders.github = { clientId: process.env.GITHUB_CLIENT_ID, clientSecret: process.env.GITHUB_CLIENT_SECRET };
 
+const authBaseURL = (process.env.BETTER_AUTH_URL || "http://localhost:5000").replace(/\/+$/, "");
+// Frontend (pizza-hub-steel.vercel.app) and API (pizzahubserver-two.vercel.app) are
+// different sites (*.vercel.app is a public suffix), so Better Auth's default
+// SameSite=Lax session cookie is withheld on cross-site fetch requests — login
+// succeeds but get-session and /api/me see no cookie and the dashboard bounces back
+// to /signin. SameSite=None;Secure is required for cross-site cookies over HTTPS.
+const isHttps = authBaseURL.startsWith("https://");
+
 export const auth = betterAuth({
   database: mongodbAdapter(db),
   secret: process.env.BETTER_AUTH_SECRET,
-  baseURL: (process.env.BETTER_AUTH_URL || "http://localhost:5000").replace(/\/+$/, ""),
+  baseURL: authBaseURL,
+  advanced: isHttps
+    ? { defaultCookieAttributes: { sameSite: "none", secure: true } }
+    : undefined,
   trustedOrigins: [
     ...(process.env.CLIENT_URL || "https://pizza-hub-steel.vercel.app,http://localhost:3000")
       .split(",")
