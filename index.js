@@ -10,9 +10,22 @@ import { fileURLToPath } from "node:url";
 
 const app = express();
 
+// CLIENT_URL may be set with a trailing slash (e.g. in Vercel env vars);
+// browsers send Origin without one, so normalize or CORS silently blocks.
+const allowedOrigins = [
+  ...(process.env.CLIENT_URL || "https://pizza-hub-steel.vercel.app,http://localhost:3000")
+    .split(",")
+    .map((o) => o.trim().replace(/\/+$/, ""))
+    .filter(Boolean),
+  "http://localhost:3000",
+];
+
 app.use(
   cors({
-    origin: process.env.CLIENT_URL || "http://localhost:3000",
+    origin: (origin, cb) => {
+      if (!origin || allowedOrigins.includes(origin.replace(/\/+$/, ""))) return cb(null, true);
+      return cb(new Error(`CORS blocked for origin: ${origin}`));
+    },
     credentials: true,
   })
 );
